@@ -1,0 +1,14 @@
+Feito Janela 01 login
+
+Por fazer 
+Janela 02 Operador
+Janela 03 Gestor
+Janela 04 Tabelas
+
+. Mini-Aplicação e Testes Reais 
+
+[ ] Configurar ligação ao PostgreSQL na linguagem escolhida
+
+[ ] Implementar os 4 fluxos (Login com bloqueio, Produção, Abrir/Encerrar Paragem, Consulta OEE/Pareto)
+
+[ ] Executar testes positivos e negativos na app e preencher a Tabela de Casos de Teste com capturas de ecrã
