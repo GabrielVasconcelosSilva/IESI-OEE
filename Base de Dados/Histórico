@@ -1,0 +1,372 @@
+ROP TABLE IF EXISTS RegistoProducao, Paragem, Motivo, Maquina_Produto, Produto, Maquina, Gestor, Operador, Utilizador CASCADE;
+
+CREATE TABLE Utilizador (
+    id_utilizador SERIAL PRIMARY KEY,
+    nome VARCHAR(100) NOT NULL,
+    username VARCHAR(50) UNIQUE NOT NULL,
+    password_hash VARCHAR(255) NOT NULL,
+    perfil VARCHAR(20) NOT NULL CHECK (perfil IN ('Operador', 'Gestor')),
+    tentativas_falhadas INTEGER DEFAULT 0 CHECK (tentativas_falhadas >= 0),
+    bloqueado_ate TIMESTAMP NULL
+);
+
+CREATE TABLE Operador (
+    id_utilizador INTEGER PRIMARY KEY REFERENCES Utilizador(id_utilizador) ON DELETE CASCADE,
+    num_mecanografico VARCHAR(20) UNIQUE NOT NULL,
+    turno VARCHAR(20) NOT NULL
+);
+
+CREATE TABLE Gestor (
+    id_utilizador INTEGER PRIMARY KEY REFERENCES Utilizador(id_utilizador) ON DELETE CASCADE,
+    departamento VARCHAR(50) NOT NULL
+);
+
+CREATE TABLE Maquina (
+    id_maquina SERIAL PRIMARY KEY,
+    nome VARCHAR(100) NOT NULL,
+    modelo VARCHAR(50) NOT NULL,
+    estado_atual VARCHAR(30) NOT NULL DEFAULT 'Parada' CHECK (estado_atual IN ('Em operacao', 'Parada', 'Manutencao'))
+);
+
+CREATE TABLE Produto (
+    id_produto SERIAL PRIMARY KEY,
+    codigo_referencia VARCHAR(30) UNIQUE NOT NULL,
+    nome VARCHAR(100) NOT NULL,
+    descricao TEXT
+);
+
+CREATE TABLE Maquina_Produto (
+    id_maquina INTEGER REFERENCES Maquina(id_maquina) ON DELETE CASCADE,
+    id_produto INTEGER REFERENCES Produto(id_produto) ON DELETE CASCADE,
+    tempo_ciclo_ideal NUMERIC(10, 4) NOT NULL CHECK (tempo_ciclo_ideal > 0),
+    PRIMARY KEY (id_maquina, id_produto)
+);
+
+CREATE TABLE Motivo (
+    id_motivo SERIAL PRIMARY KEY,
+    codigo VARCHAR(20) UNIQUE NOT NULL,
+    descricao VARCHAR(150) NOT NULL,
+    categoria VARCHAR(50) NOT NULL CHECK (categoria IN ('Planeada', 'Nao Planeada', 'Avaria', 'Setup', 'Falta de Energia'))
+);
+
+CREATE TABLE Paragem (
+    id_paragem SERIAL PRIMARY KEY,
+    id_maquina INTEGER NOT NULL REFERENCES Maquina(id_maquina),
+    id_motivo INTEGER NOT NULL REFERENCES Motivo(id_motivo),
+    id_operador INTEGER NULL REFERENCES Operador(id_utilizador),
+    data_hora_inicio TIMESTAMP NOT NULL,
+    data_hora_fim TIMESTAMP NULL,
+    duracao_minutos NUMERIC(10, 2) CHECK (duracao_minutos >= 0),
+    observacoes TEXT,
+    CHECK (data_hora_fim IS NULL OR data_hora_fim >= data_hora_inicio)
+);
+
+CREATE TABLE RegistoProducao (
+    id_registo SERIAL PRIMARY KEY,
+    id_maquina INTEGER NOT NULL,
+    id_produto INTEGER NOT NULL,
+    id_operador INTEGER NULL REFERENCES Operador(id_utilizador),
+    data_hora_inicio TIMESTAMP NOT NULL,
+    data_hora_fim TIMESTAMP NOT NULL,
+    tempo_planeado_min NUMERIC(10, 2) NOT NULL CHECK (tempo_planeado_min > 0),
+    pecas_conformes INTEGER NOT NULL DEFAULT 0 CHECK (pecas_conformes >= 0),
+    pecas_nao_conformes INTEGER NOT NULL DEFAULT 0 CHECK (pecas_nao_conformes >= 0),
+    FOREIGN KEY (id_maquina, id_produto) REFERENCES Maquina_Produto(id_maquina, id_produto),
+    CHECK (data_hora_fim >= data_hora_inicio)
+);
+
+
+--------------------------------------------------------------------------------------------------
+INSERT INTO Utilizador (nome, username, password_hash, perfil) VALUES
+('Carlos Mendes', 'cmendes', 'hash_sha256_op01', 'Operador'),
+('Ana Ferreira', 'aferreira', 'hash_sha256_op02', 'Operador'),
+('Rui Santos', 'rsantos', 'hash_sha256_op03', 'Operador'),
+('Eng. Marta Oliveira', 'moliveira', 'hash_sha256_ge01', 'Gestor'),
+('Eng. Tiago Costa', 'tcosta', 'hash_sha256_ge02', 'Gestor');
+
+INSERT INTO Operador (id_utilizador, num_mecanografico, turno) VALUES
+(1, 'OP-101', 'Manha (08h-16h)'),
+(2, 'OP-102', 'Tarde (16h-00h)'),
+(3, 'OP-103', 'Noite (00h-08h)');
+
+INSERT INTO Gestor (id_utilizador, departamento) VALUES
+(4, 'Engenharia de Producao'),
+(5, 'Qualidade e Melhoria Continua');
+
+INSERT INTO Maquina (nome, modelo, estado_atual) VALUES
+('Centro Maquinagem CNC-01', 'Haas VF-2', 'Em operacao'),
+('Prensa Hidraulica PH-02', 'Schuler 250T', 'Parada'),
+('Injetora Plastico INJ-03', 'Engel Victory 120', 'Em operacao'),
+('Linha Soldadura Robotizada SR-04', 'KUKA KR-16', 'Em operacao');
+
+INSERT INTO Produto (codigo_referencia, nome, descricao) VALUES
+('REF-A100', 'Suporte Motor Aluminio', 'Peca estrutural maquinada em liga 6082'),
+('REF-B205', 'Flange Aco Inox', 'Componente de fixacao estampado'),
+('REF-C310', 'Caixa Protecao Sensor', 'Carcaca injetada em poliamida reforcada'),
+('REF-D450', 'Chassi Tubular Soldado', 'Subconjunto metalico soldado');
+
+INSERT INTO Maquina_Produto (id_maquina, id_produto, tempo_ciclo_ideal) VALUES
+(1, 1, 0.2500), (1, 2, 0.4000),
+(2, 1, 0.3000), (2, 2, 0.2000),
+(3, 3, 0.1500), (3, 1, 0.3500),
+(4, 4, 0.5000), (4, 2, 0.4500);
+
+INSERT INTO Motivo (codigo, descricao, categoria) VALUES
+('MOT-01', 'Manutencao preventiva programada', 'Planeada'),
+('MOT-02', 'Troca de ferramenta / moldes (Setup)', 'Setup'),
+('MOT-03', 'Avaria mecanica ou hidraulica', 'Avaria'),
+('MOT-04', 'Falha de sensor ou encravamento de peca', 'Nao Planeada'),
+('MOT-05', 'Falta de materia-prima na linha', 'Nao Planeada'),
+('MOT-06', 'Corte ou quebra de energia eletrica', 'Falta de Energia');
+
+INSERT INTO RegistoProducao (id_maquina, id_produto, id_operador, data_hora_inicio, data_hora_fim, tempo_planeado_min, pecas_conformes, pecas_nao_conformes) VALUES
+(1, 1, 1, '2026-12-01 08:00:00', '2026-12-01 16:00:00', 480.00, 1540, 45),
+(1, 2, 2, '2026-12-01 16:00:00', '2026-12-02 00:00:00', 480.00, 980, 20),
+(2, 2, 1, '2026-12-01 08:00:00', '2026-12-01 16:00:00', 480.00, 1950, 60),
+(3, 3, 1, '2026-12-01 08:00:00', '2026-12-01 16:00:00', 480.00, 2650, 50),
+(4, 4, 2, '2026-12-01 16:00:00', '2026-12-02 00:00:00', 480.00, 810, 15),
+(1, 1, 1, '2026-12-02 08:00:00', '2026-12-02 16:00:00', 480.00, 1610, 30),
+(2, 1, 2, '2026-12-02 16:00:00', '2026-12-03 00:00:00', 480.00, 1280, 40),
+(3, 3, 3, '2026-12-02 00:00:00', '2026-12-02 08:00:00', 480.00, 2720, 35),
+(4, 2, 1, '2026-12-02 08:00:00', '2026-12-02 16:00:00', 480.00, 890, 25),
+(1, 1, 1, '2026-12-03 08:00:00', '2026-12-03 16:00:00', 480.00, 1490, 55),
+(2, 2, 1, '2026-12-03 08:00:00', '2026-12-03 16:00:00', 480.00, 1880, 70),
+(3, 1, 2, '2026-12-03 16:00:00', '2026-12-04 00:00:00', 480.00, 1140, 20),
+(4, 4, 3, '2026-12-03 00:00:00', '2026-12-03 08:00:00', 480.00, 790, 18),
+(1, 2, 2, '2026-12-04 16:00:00', '2026-12-05 00:00:00', 480.00, 1020, 15),
+(2, 2, 3, '2026-12-04 00:00:00', '2026-12-04 08:00:00', 480.00, 2010, 45),
+(3, 3, 1, '2026-12-04 08:00:00', '2026-12-04 16:00:00', 480.00, 2590, 65),
+(4, 4, 1, '2026-12-04 08:00:00', '2026-12-04 16:00:00', 480.00, 830, 12),
+(1, 1, 1, '2026-12-05 08:00:00', '2026-12-05 16:00:00', 480.00, 1650, 25),
+(2, 1, 2, '2026-12-05 16:00:00', '2026-12-06 00:00:00', 480.00, 1310, 30),
+(3, 3, NULL, '2026-12-06 08:00:00', '2026-12-06 16:00:00', 480.00, 2800, 40);
+
+INSERT INTO Paragem (id_maquina, id_motivo, id_operador, data_hora_inicio, data_hora_fim, duracao_minutos, observacoes) VALUES
+(1, 2, 1, '2026-12-01 10:00:00', '2026-12-01 10:30:00', 30.00, 'Troca de fresa de acabamento'),
+(1, 4, 2, '2026-12-01 19:15:00', '2026-12-01 19:35:00', 20.00, 'Alarme no sensor de curso'),
+(2, 3, 1, '2026-12-01 11:00:00', '2026-12-01 11:45:00', 45.00, 'Fuga de oleo na valvula principal'),
+(3, 5, 1, '2026-12-01 14:00:00', '2026-12-01 14:25:00', 25.00, 'Atraso no abastecimento de granulado'),
+(4, 2, 2, '2026-12-01 17:00:00', '2026-12-01 17:30:00', 30.00, 'Ajuste de gabarito de soldadura'),
+(1, 1, 1, '2026-12-02 12:00:00', '2026-12-02 12:20:00', 20.00, 'Lubrificacao programada'),
+(2, 2, 2, '2026-12-02 18:00:00', '2026-12-02 18:40:00', 40.00, 'Mudanca de matriz para REF-A100'),
+(3, 4, 3, '2026-12-02 03:10:00', '2026-12-02 03:25:00', 15.00, 'Peca presa no extrator'),
+(4, 3, 1, '2026-12-02 13:00:00', '2026-12-02 13:35:00', 35.00, 'Substituicao de tocha de soldadura'),
+(1, 6, NULL, '2026-12-03 09:30:00', '2026-12-03 10:10:00', 40.00, 'Queda de tensao no quadro eletrico B'),
+(2, 3, 1, '2026-12-03 10:00:00', '2026-12-03 10:50:00', 50.00, 'Sobreaquecimento da bomba hidraulica'),
+(3, 2, 2, '2026-12-03 16:30:00', '2026-12-03 17:00:00', 30.00, 'Setup molde REF-A100'),
+(4, 5, 3, '2026-12-03 04:00:00', '2026-12-03 04:25:00', 25.00, 'Falta de bobine de fio'),
+(1, 2, 2, '2026-12-04 20:00:00', '2026-12-04 20:20:00', 20.00, 'Setup rapido'),
+(2, 4, 3, '2026-12-04 02:15:00', '2026-12-04 02:35:00', 20.00, 'Falha na barreira otica'),
+(3, 3, 1, '2026-12-04 11:00:00', '2026-12-04 11:30:00', 30.00, 'Falha na resistencia de aquecimento'),
+(4, 1, 1, '2026-12-04 15:00:00', '2026-12-04 15:15:00', 15.00, 'Inspecao preventiva semanal'),
+(1, 4, 1, '2026-12-05 11:20:00', '2026-12-05 11:35:00', 15.00, 'Ajuste de zero peca'),
+(2, 2, 2, '2026-12-05 19:00:00', '2026-12-05 19:30:00', 30.00, 'Setup de fim de turno'),
+(2, 3, 1, '2026-12-07 09:00:00', NULL, NULL, 'Paragem em curso para teste de encerramento');
+----------------------------------------------------------------------------------------------------
+SELECT m.nome AS maquina, pr.codigo_referencia, pr.nome AS produto,
+       SUM(rp.pecas_conformes) AS total_conformes,
+       SUM(rp.pecas_nao_conformes) AS total_nao_conformes,
+       ROUND((SUM(rp.pecas_conformes)::NUMERIC / NULLIF(SUM(rp.pecas_conformes + rp.pecas_nao_conformes), 0)) * 100, 2) AS taxa_qualidade_pct
+FROM RegistoProducao rp
+JOIN Maquina m ON rp.id_maquina = m.id_maquina
+JOIN Produto pr ON rp.id_produto = pr.id_produto
+GROUP BY m.nome, pr.codigo_referencia, pr.nome
+ORDER BY m.nome, taxa_qualidade_pct DESC;
+
+-- Consulta 2: Ranking de motivos de paragem
+SELECT mo.codigo, mo.descricao, mo.categoria,
+       COUNT(p.id_paragem) AS total_ocorrencias,
+       COALESCE(SUM(p.duracao_minutos), 0) AS minutos_totais_paragem
+FROM Motivo mo
+LEFT JOIN Paragem p ON mo.id_motivo = p.id_motivo
+GROUP BY mo.codigo, mo.descricao, mo.categoria
+ORDER BY minutos_totais_paragem DESC;
+
+-- Consulta 3: Tempo teórico vs. planeado por ficha técnica Máquina-Produto
+SELECT m.nome AS maquina, pr.nome AS produto, mp.tempo_ciclo_ideal,
+       SUM(rp.pecas_conformes + rp.pecas_nao_conformes) AS total_pecas,
+       ROUND(SUM((rp.pecas_conformes + rp.pecas_nao_conformes) * mp.tempo_ciclo_ideal), 2) AS tempo_teorico_min,
+       SUM(rp.tempo_planeado_min) AS tempo_planeado_min
+FROM RegistoProducao rp
+JOIN Maquina_Produto mp ON rp.id_maquina = mp.id_maquina AND rp.id_produto = mp.id_produto
+JOIN Maquina m ON mp.id_maquina = m.id_maquina
+JOIN Produto pr ON mp.id_produto = pr.id_produto
+GROUP BY m.nome, pr.nome, mp.tempo_ciclo_ideal
+ORDER BY m.nome;
+
+-- Consulta 4: Produtividade por operador e turno
+SELECT u.nome AS operador, o.num_mecanografico, o.turno,
+       COUNT(rp.id_registo) AS lotes_registados,
+       SUM(rp.pecas_conformes) AS total_pecas_boas
+FROM Operador o
+JOIN Utilizador u ON o.id_utilizador = u.id_utilizador
+LEFT JOIN RegistoProducao rp ON o.id_utilizador = rp.id_operador
+GROUP BY u.nome, o.num_mecanografico, o.turno
+ORDER BY total_pecas_boas DESC;
+
+-- Consulta 5: Histórico de avarias com identificação do operador
+SELECT m.nome AS maquina, p.data_hora_inicio, p.duracao_minutos, p.observacoes,
+       COALESCE(u.nome, 'Registo Automatico (PLC)') AS reportado_por
+FROM Paragem p
+JOIN Maquina m ON p.id_maquina = m.id_maquina
+JOIN Motivo mo ON p.id_motivo = mo.id_motivo
+LEFT JOIN Operador o ON p.id_operador = o.id_utilizador
+LEFT JOIN Utilizador u ON o.id_utilizador = u.id_utilizador
+WHERE mo.categoria = 'Avaria'
+ORDER BY p.data_hora_inicio DESC;
+
+-- Consulta 6: Cálculo agregado do OEE por máquina (01/12/2026 a 06/12/2026)
+WITH ProdAgg AS (
+    SELECT rp.id_maquina,
+           SUM(rp.tempo_planeado_min) AS tempo_planeado,
+           SUM((rp.pecas_conformes + rp.pecas_nao_conformes) * mp.tempo_ciclo_ideal) AS tempo_teorico,
+           SUM(rp.pecas_conformes) AS pecas_boas,
+           SUM(rp.pecas_conformes + rp.pecas_nao_conformes) AS pecas_totais
+    FROM RegistoProducao rp
+    JOIN Maquina_Produto mp ON rp.id_maquina = mp.id_maquina AND rp.id_produto = mp.id_produto
+    WHERE rp.data_hora_inicio >= '2026-12-01 00:00:00' AND rp.data_hora_fim <= '2026-12-06 23:59:59'
+    GROUP BY rp.id_maquina
+),
+ParAgg AS (
+    SELECT p.id_maquina, SUM(p.duracao_minutos) AS tempo_paragens
+    FROM Paragem p
+    JOIN Motivo mo ON p.id_motivo = mo.id_motivo
+    WHERE mo.categoria <> 'Planeada'
+      AND p.data_hora_inicio >= '2026-12-01 00:00:00' AND p.data_hora_fim <= '2026-12-06 23:59:59'
+    GROUP BY p.id_maquina
+)
+SELECT m.nome AS maquina,
+       ROUND(((pa.tempo_planeado - COALESCE(pr.tempo_paragens, 0)) / NULLIF(pa.tempo_planeado, 0)) * 100, 2) AS disponibilidade_pct,
+       ROUND((pa.tempo_teorico / NULLIF(pa.tempo_planeado - COALESCE(pr.tempo_paragens, 0), 0)) * 100, 2) AS desempenho_pct,
+       ROUND((pa.pecas_boas::NUMERIC / NULLIF(pa.pecas_totais, 0)) * 100, 2) AS qualidade_pct,
+       ROUND((((pa.tempo_planeado - COALESCE(pr.tempo_paragens, 0)) / NULLIF(pa.tempo_planeado, 0)) *
+              (pa.tempo_teorico / NULLIF(pa.tempo_planeado - COALESCE(pr.tempo_paragens, 0), 0)) *
+              (pa.pecas_boas::NUMERIC / NULLIF(pa.pecas_totais, 0))) * 100, 2) AS oee_global_pct
+FROM Maquina m
+JOIN ProdAgg pa ON m.id_maquina = pa.id_maquina
+LEFT JOIN ParAgg pr ON m.id_maquina = pr.id_maquina
+ORDER BY oee_global_pct DESC;
+-------------------------------------------------------------------------------------------------------------------------------------
+CREATE OR REPLACE FUNCTION calcular_oee_periodo(
+    p_id_maquina INTEGER,
+    p_inicio TIMESTAMP,
+    p_fim TIMESTAMP
+)
+RETURNS TABLE (
+    maquina VARCHAR,
+    tempo_planeado_min NUMERIC,
+    tempo_paragens_min NUMERIC,
+    tempo_operacao_min NUMERIC,
+    disponibilidade_pct NUMERIC,
+    desempenho_pct NUMERIC,
+    qualidade_pct NUMERIC,
+    oee_global_pct NUMERIC
+) AS $$
+DECLARE
+    v_nome_maquina VARCHAR;
+    v_planeado NUMERIC := 0;
+    v_paragens NUMERIC := 0;
+    v_operacao NUMERIC := 0;
+    v_teorico NUMERIC := 0;
+    v_boas NUMERIC := 0;
+    v_totais NUMERIC := 0;
+    v_disp NUMERIC := 0;
+    v_desemp NUMERIC := 0;
+    v_qual NUMERIC := 0;
+BEGIN
+    SELECT nome INTO v_nome_maquina FROM Maquina WHERE id_maquina = p_id_maquina;
+
+    SELECT COALESCE(SUM(rp.tempo_planeado_min), 0),
+           COALESCE(SUM((rp.pecas_conformes + rp.pecas_nao_conformes) * mp.tempo_ciclo_ideal), 0),
+           COALESCE(SUM(rp.pecas_conformes), 0),
+           COALESCE(SUM(rp.pecas_conformes + rp.pecas_nao_conformes), 0)
+    INTO v_planeado, v_teorico, v_boas, v_totais
+    FROM RegistoProducao rp
+    JOIN Maquina_Produto mp ON rp.id_maquina = mp.id_maquina AND rp.id_produto = mp.id_produto
+    WHERE rp.id_maquina = p_id_maquina
+      AND rp.data_hora_inicio >= p_inicio
+      AND rp.data_hora_fim <= p_fim;
+
+    SELECT COALESCE(SUM(
+        EXTRACT(EPOCH FROM (LEAST(COALESCE(p.data_hora_fim, p_fim), p_fim) - GREATEST(p.data_hora_inicio, p_inicio))) / 60.0
+    ), 0)
+    INTO v_paragens
+    FROM Paragem p
+    JOIN Motivo mo ON p.id_motivo = mo.id_motivo
+    WHERE p.id_maquina = p_id_maquina
+      AND mo.categoria <> 'Planeada'
+      AND p.data_hora_inicio < p_fim
+      AND COALESCE(p.data_hora_fim, p_fim) > p_inicio;
+
+    v_operacao := GREATEST(v_planeado - v_paragens, 0);
+    IF v_planeado > 0 THEN v_disp := v_operacao / v_planeado; END IF;
+    IF v_operacao > 0 THEN v_desemp := v_teorico / v_operacao; END IF;
+    IF v_totais > 0 THEN v_qual := v_boas / v_totais; END IF;
+
+    RETURN QUERY SELECT
+        v_nome_maquina, ROUND(v_planeado, 2), ROUND(v_paragens, 2), ROUND(v_operacao, 2),
+        ROUND(v_disp * 100, 2), ROUND(v_desemp * 100, 2), ROUND(v_qual * 100, 2),
+        ROUND((v_disp * v_desemp * v_qual) * 100, 2);
+END;
+$$ LANGUAGE plpgsql;
+
+CREATE OR REPLACE PROCEDURE encerrar_paragem(
+    p_id_paragem INTEGER,
+    p_data_hora_fim TIMESTAMP
+)
+LANGUAGE plpgsql
+AS $$
+DECLARE
+    v_id_maquina INTEGER;
+    v_inicio TIMESTAMP;
+BEGIN
+    SELECT id_maquina, data_hora_inicio INTO v_id_maquina, v_inicio
+    FROM Paragem WHERE id_paragem = p_id_paragem;
+
+    IF v_id_maquina IS NULL THEN
+        RAISE EXCEPTION 'Paragem % nao encontrada.', p_id_paragem;
+    END IF;
+    IF p_data_hora_fim < v_inicio THEN
+        RAISE EXCEPTION 'A data de fim nao pode ser anterior ao inicio da paragem.';
+    END IF;
+
+    UPDATE Paragem
+    SET data_hora_fim = p_data_hora_fim,
+        duracao_minutos = ROUND(EXTRACT(EPOCH FROM (p_data_hora_fim - v_inicio)) / 60.0, 2)
+    WHERE id_paragem = p_id_paragem;
+
+    UPDATE Maquina SET estado_atual = 'Em operacao' WHERE id_maquina = v_id_maquina;
+END;
+$$;
+
+CREATE OR REPLACE FUNCTION pareto_paragens_periodo(
+    p_inicio TIMESTAMP,
+    p_fim TIMESTAMP
+)
+RETURNS TABLE (
+    codigo_motivo VARCHAR,
+    descricao_motivo VARCHAR,
+    categoria VARCHAR,
+    ocorrencias BIGINT,
+    minutos_perdidos NUMERIC,
+    peso_percentual NUMERIC
+) AS $$
+#variable_conflict use_column
+BEGIN
+    RETURN QUERY
+    WITH Perdas AS (
+        SELECT mo.codigo, mo.descricao, mo.categoria,
+               COUNT(p.id_paragem) AS qtd,
+               COALESCE(SUM(p.duracao_minutos), 0) AS mins
+        FROM Paragem p
+        JOIN Motivo mo ON p.id_motivo = mo.id_motivo
+        WHERE p.data_hora_inicio >= p_inicio
+          AND p.data_hora_fim <= p_fim
+        GROUP BY mo.codigo, mo.descricao, mo.categoria
+    )
+    SELECT pe.codigo, pe.descricao, pe.categoria, pe.qtd,
+           ROUND(pe.mins, 2),
+           ROUND((pe.mins / NULLIF(SUM(pe.mins) OVER (), 0)) * 100, 2)
+    FROM Perdas pe
+    ORDER BY pe.mins DESC;
+END;
