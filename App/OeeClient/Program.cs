@@ -8,7 +8,7 @@ namespace OeeClient
     {
         // Ajusta a Password e o nome da Database conforme a tua instancia local do PostgreSQL
         private const string ConnectionString =
-            "Host=localhost;Port=5432;Username=postgres;Password=0202ehoradesair;Database=OEE";
+            "Host=localhost;Port=5432;Username=postgres;Password=************;Database=OEE";
 
         private static int? _idUtilizadorAtual = null;
         private static string _nomeAtual = "";
