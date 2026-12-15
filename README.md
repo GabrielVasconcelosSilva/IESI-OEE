@@ -10,7 +10,6 @@ O **EasyOEE** centraliza o registo de produção e de paragens de equipamentos i
 
 ```text
 IESI-OEE/
-├── App                             # Client do OEE para testar Base de dados e Stored Procedures 
 ├── Base de Dados/                  # Diagrama de Relações Back Up Historico de Querys
 ├── Diagramas/                      # Diagramas UML (Casos de Uso, Classes) e Modelo ER
 ├── Documentos Word/                # Especificação de requisitos, casos de uso e relatório
